@@ -79,7 +79,7 @@ export default function App() {
 
       <main>
         {current === 'kits' &&
-          kitIds.map((id) => <KitCard key={id} kitId={id} />)}
+          kitIds.map((id) => <KitCard key={id} kitId={id} uid={user.uid} />)}
 
         {current === 'add' && (
           <div className="narrow">

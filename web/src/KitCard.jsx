@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ref, onValue, set, update } from 'firebase/database'
+import { ref, onValue, set, update, remove } from 'firebase/database'
 import { db } from './firebase'
+import History from './History'
 
 const OFFLINE_AFTER = 120
 
@@ -11,13 +12,16 @@ function formatAge(seconds) {
   return `il y a ${Math.floor(seconds / 86400)} j`
 }
 
-export default function KitCard({ kitId }) {
+export default function KitCard({ kitId, uid }) {
   const [name, setName] = useState('')
   const [measures, setMeasures] = useState(null)
   const [lights, setLights] = useState({})
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const [removing, setRemoving] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     const stoppers = [
@@ -51,6 +55,24 @@ export default function KitCard({ kitId }) {
     setEditing(false)
   }
 
+  async function unlink() {
+    setRemoving(true)
+    setError('')
+    try {
+      // L'ordre compte : chacune de ces suppressions exige d'être
+      // propriétaire, et la dernière nous retire ce statut.
+      await remove(ref(db, `kits/${kitId}/name`))
+      await remove(ref(db, `kits/${kitId}/measures`))
+      await remove(ref(db, `kits/${kitId}/history`))
+      await remove(ref(db, `users/${uid}/kits/${kitId}`))
+      await remove(ref(db, `kits/${kitId}/owner`))
+    } catch {
+      setError("Le retrait a échoué. Réessayez.")
+      setRemoving(false)
+      setConfirming(false)
+    }
+  }
+
   return (
     <article className={anyLightOn ? 'kit warm' : 'kit'}>
       <div className="kit-top">
@@ -66,6 +88,7 @@ export default function KitCard({ kitId }) {
           </form>
         ) : (
           <button
+            type="button"
             className="kit-name"
             onClick={() => { setDraft(name); setEditing(true) }}
             title="Renommer"
@@ -109,6 +132,7 @@ export default function KitCard({ kitId }) {
               {pending && <span className="lamp-pending">en cours</span>}
               <span className="lamp-state">{isOn ? 'Allumée' : 'Éteinte'}</span>
               <button
+                type="button"
                 className="switch"
                 role="switch"
                 aria-checked={isOn}
@@ -120,6 +144,32 @@ export default function KitCard({ kitId }) {
             </div>
           )
         })}
+      </div>
+
+      <History kitId={kitId} />
+
+      <div className="kit-foot">
+        {confirming ? (
+          <>
+            <p className="muted">
+              Le kit sera détaché de votre compte et ses relevés effacés.
+              Il pourra ensuite être relié à un autre compte avec son code.
+            </p>
+            <div className="foot-actions">
+              <button type="button" className="danger" onClick={unlink} disabled={removing}>
+                {removing ? "Retrait…" : "Confirmer le retrait"}
+              </button>
+              <button type="button" className="link quiet" onClick={() => setConfirming(false)}>
+                Annuler
+              </button>
+            </div>
+          </>
+        ) : (
+          <button type="button" className="link quiet" onClick={() => setConfirming(true)}>
+            Retirer ce kit
+          </button>
+        )}
+        {error && <p className="error">{error}</p>}
       </div>
     </article>
   )
