@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ref, query, orderByKey, limitToLast, onValue } from 'firebase/database'
 import { db } from './firebase'
+import { METRICS } from './catalog'
 
 const RANGES = [
   { id: '6h',  label: '6 h',     seconds: 6 * 3600 },
@@ -18,7 +19,7 @@ function stamp(ts) {
   })
 }
 
-function LineChart({ points, pick, stroke, unit, decimals, title }) {
+function LineChart({ metric, points }) {
   const [active, setActive] = useState(null)
   const frameRef = useRef(null)
 
@@ -28,7 +29,7 @@ function LineChart({ points, pick, stroke, unit, decimals, title }) {
   const geo = useMemo(() => {
     if (points.length < 2) return null
 
-    const values = points.map(pick)
+    const values = points.map((p) => p[metric.key])
     const firstTs = points[0].ts
     const lastTs = points[points.length - 1].ts
 
@@ -44,16 +45,16 @@ function LineChart({ points, pick, stroke, unit, decimals, title }) {
     const y = (v) => padT + (1 - (v - bottom) / (top - bottom)) * (H - padT - padB)
 
     const path = points
-      .map((p, i) => `${i ? 'L' : 'M'}${x(p.ts).toFixed(1)} ${y(pick(p)).toFixed(1)}`)
+      .map((p, i) => `${i ? 'L' : 'M'}${x(p.ts).toFixed(1)} ${y(p[metric.key]).toFixed(1)}`)
       .join(' ')
 
     return { x, y, lo, hi, firstTs, lastTs, path }
-  }, [points, pick])
+  }, [points, metric])
 
   if (!geo) {
     return (
       <div className="chart">
-        <p className="chart-label">{title}</p>
+        <p className="chart-label">{metric.label}</p>
         <p className="muted">Pas assez de points sur cette période.</p>
       </div>
     )
@@ -78,7 +79,7 @@ function LineChart({ points, pick, stroke, unit, decimals, title }) {
 
   return (
     <div className="chart" ref={frameRef}>
-      <p className="chart-label">{title}</p>
+      <p className="chart-label">{metric.label}</p>
 
       <svg
         viewBox={`0 0 ${W} ${H}`}
@@ -86,13 +87,13 @@ function LineChart({ points, pick, stroke, unit, decimals, title }) {
         onPointerLeave={() => setActive(null)}
         onPointerCancel={() => setActive(null)}
         role="img"
-        aria-label={`${title}, de ${stamp(geo.firstTs)} à ${stamp(geo.lastTs)}`}
+        aria-label={`${metric.label}, de ${stamp(geo.firstTs)} à ${stamp(geo.lastTs)}`}
       >
         {ticks.map((value) => (
           <g key={value}>
             <line className="grid" x1={padL} x2={W - padR} y1={geo.y(value)} y2={geo.y(value)} />
             <text className="tick" x={padL - 8} y={geo.y(value) + 3.5} textAnchor="end">
-              {value.toFixed(decimals)}
+              {value.toFixed(metric.decimals)}
             </text>
           </g>
         ))}
@@ -100,22 +101,22 @@ function LineChart({ points, pick, stroke, unit, decimals, title }) {
         <text className="tick" x={padL} y={H - 6}>{clock(geo.firstTs)}</text>
         <text className="tick" x={W - padR} y={H - 6} textAnchor="end">{clock(geo.lastTs)}</text>
 
-        <path d={geo.path} fill="none" stroke={stroke} strokeWidth="2"
+        <path d={geo.path} fill="none" stroke={metric.color} strokeWidth="2"
               strokeLinejoin="round" strokeLinecap="round" />
 
         {hovered && (
           <>
             <line className="crosshair" x1={geo.x(hovered.ts)} x2={geo.x(hovered.ts)}
                   y1={padT} y2={H - padB} />
-            <circle cx={geo.x(hovered.ts)} cy={geo.y(pick(hovered))} r="4"
-                    fill={stroke} stroke="var(--panel)" strokeWidth="2" />
+            <circle cx={geo.x(hovered.ts)} cy={geo.y(hovered[metric.key])} r="4"
+                    fill={metric.color} stroke="var(--panel)" strokeWidth="2" />
           </>
         )}
       </svg>
 
       {hovered && (
         <div className="tip" style={{ left: `${tipLeft}%` }}>
-          <strong>{pick(hovered).toFixed(decimals)} {unit}</strong>
+          <strong>{hovered[metric.key].toFixed(metric.decimals)} {metric.unit}</strong>
           <span>{stamp(hovered.ts)}</span>
         </div>
       )}
@@ -143,6 +144,7 @@ export default function History({ kitId }) {
   const range = RANGES.find((r) => r.id === rangeId)
   const since = Math.floor(Date.now() / 1000) - range.seconds
   const points = all.filter((p) => p.ts >= since)
+  const available = METRICS.filter((m) => points.some((p) => typeof p[m.key] === 'number'))
 
   return (
     <section className="history">
@@ -162,40 +164,39 @@ export default function History({ kitId }) {
         </div>
       </div>
 
-      {all.length === 0 ? (
-        <p className="muted">Aucun relevé enregistré pour l'instant.</p>
+      {available.length === 0 ? (
+        <p className="muted">Aucun relevé sur cette période.</p>
       ) : (
         <>
-          <LineChart
-            points={points}
-            pick={(p) => p.t}
-            stroke="var(--chart-temp)"
-            unit="°C"
-            decimals={1}
-            title="Température"
-          />
-          <LineChart
-            points={points}
-            pick={(p) => p.l}
-            stroke="var(--chart-lux)"
-            unit="lux"
-            decimals={0}
-            title="Luminosité"
-          />
+          {available.map((metric) => (
+            <LineChart
+              key={metric.key}
+              metric={metric}
+              points={points.filter((p) => typeof p[metric.key] === 'number')}
+            />
+          ))}
 
           <details className="table-view">
             <summary>Voir les valeurs</summary>
             <div className="table-scroll">
               <table>
                 <thead>
-                  <tr><th>Heure</th><th>Température</th><th>Luminosité</th></tr>
+                  <tr>
+                    <th>Heure</th>
+                    {available.map((m) => <th key={m.key}>{m.label}</th>)}
+                  </tr>
                 </thead>
                 <tbody>
                   {[...points].reverse().map((p) => (
                     <tr key={p.ts}>
                       <td>{stamp(p.ts)}</td>
-                      <td>{p.t.toFixed(1)} °C</td>
-                      <td>{p.l} lux</td>
+                      {available.map((m) => (
+                        <td key={m.key}>
+                          {typeof p[m.key] === 'number'
+                            ? `${p[m.key].toFixed(m.decimals)} ${m.unit}`
+                            : '—'}
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>

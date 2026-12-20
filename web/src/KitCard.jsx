@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ref, onValue, set, update, remove } from 'firebase/database'
 import { db } from './firebase'
-import History from './History'
+import { METRICS, STATES, THRESHOLDS, metricOf } from './catalog'
 import { useConnection } from './useConnection'
+import Thresholds from './Thresholds'
+import History from './History'
 
 const OFFLINE_AFTER = 120
 
@@ -17,6 +19,8 @@ export default function KitCard({ kitId, uid }) {
   const [name, setName] = useState('')
   const [measures, setMeasures] = useState(null)
   const [lights, setLights] = useState({})
+  const [states, setStates] = useState(null)
+  const [alerts, setAlerts] = useState(null)
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
@@ -30,6 +34,8 @@ export default function KitCard({ kitId, uid }) {
       onValue(ref(db, `kits/${kitId}/name`),     (s) => setName(s.val() || '')),
       onValue(ref(db, `kits/${kitId}/measures`), (s) => setMeasures(s.val())),
       onValue(ref(db, `kits/${kitId}/lights`),   (s) => setLights(s.val() || {})),
+      onValue(ref(db, `kits/${kitId}/states`),   (s) => setStates(s.val())),
+      onValue(ref(db, `kits/${kitId}/alerts`),   (s) => setAlerts(s.val())),
     ]
     return () => stoppers.forEach((stop) => stop())
   }, [kitId])
@@ -42,6 +48,36 @@ export default function KitCard({ kitId, uid }) {
   const age = measures ? Math.max(0, now - measures.ts) : null
   const online = age !== null && age < OFFLINE_AFTER
   const anyLightOn = Object.values(lights).some((light) => light.desired === true)
+
+  const liveMetrics = METRICS.filter((m) => typeof measures?.[m.key] === 'number')
+  const liveStates  = STATES.filter((s) => typeof states?.[s.key] === 'boolean')
+  const missing = measures
+    ? [
+        ...METRICS.filter((m) => typeof measures[m.key] !== 'number'),
+        ...STATES.filter((s) => typeof states?.[s.key] !== 'boolean'),
+      ]
+    : []
+
+  const breaches = []
+  if (measures && alerts && connected && online) {
+    for (const rule of THRESHOLDS) {
+      const limit = alerts[rule.key]
+      const metric = metricOf(rule.metric)
+      const value = measures[rule.metric]
+      if (typeof limit !== 'number' || typeof value !== 'number' || !metric) continue
+      const broken = rule.kind === 'max' ? value > limit : value < limit
+      if (broken) {
+        breaches.push(
+          `${metric.label} de ${value.toFixed(metric.decimals)} ${metric.unit}, ` +
+          `${rule.kind === 'max' ? 'au-dessus' : 'sous'} le seuil de ${limit} ${metric.unit}.`
+        )
+      }
+    }
+  }
+
+  const cardClass = ['kit', anyLightOn && 'warm', breaches.length > 0 && 'alarming']
+    .filter(Boolean)
+    .join(' ')
 
   function toggle(lightId, isOn) {
     update(ref(db, `kits/${kitId}/lights/${lightId}`), {
@@ -61,11 +97,13 @@ export default function KitCard({ kitId, uid }) {
     setRemoving(true)
     setError('')
     try {
-      // L'ordre compte : chacune de ces suppressions exige d'être
-      // propriétaire, et la dernière nous retire ce statut.
+      // L'ordre compte : chaque suppression exige d'être propriétaire,
+      // et la dernière nous retire ce statut.
       await remove(ref(db, `kits/${kitId}/name`))
       await remove(ref(db, `kits/${kitId}/measures`))
       await remove(ref(db, `kits/${kitId}/history`))
+      await remove(ref(db, `kits/${kitId}/states`))
+      await remove(ref(db, `kits/${kitId}/alerts`))
       await remove(ref(db, `users/${uid}/kits/${kitId}`))
       await remove(ref(db, `kits/${kitId}/owner`))
     } catch {
@@ -76,7 +114,7 @@ export default function KitCard({ kitId, uid }) {
   }
 
   return (
-    <article className={anyLightOn ? 'kit warm' : 'kit'}>
+    <article className={cardClass}>
       <div className="kit-top">
         {editing ? (
           <form className="rename" onSubmit={saveName}>
@@ -107,18 +145,48 @@ export default function KitCard({ kitId, uid }) {
 
       <code className="kit-id">{kitId}</code>
 
-      <div className="readings">
-        <div className="reading">
-          <span className="num">{measures ? measures.t.toFixed(1) : '—'}</span>
-          <span className="unit">°C</span>
-          <span className="label">Température</span>
+      {breaches.length > 0 && (
+        <div className="alarm" role="alert">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3.6 1.8 20.4h20.4L12 3.6Z" stroke="currentColor"
+                  strokeWidth="1.8" strokeLinejoin="round" />
+            <path d="M12 10v4.3M12 17.4v.1" stroke="currentColor"
+                  strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
+          <div>
+            {breaches.map((text) => <p key={text}>{text}</p>)}
+          </div>
         </div>
-        <div className="reading">
-          <span className="num">{measures ? measures.l : '—'}</span>
-          <span className="unit">lux</span>
-          <span className="label">Luminosité</span>
+      )}
+
+      {liveMetrics.length > 0 && (
+        <div className="readings">
+          {liveMetrics.map((metric) => (
+            <div className="reading" key={metric.key}>
+              <span className="num">{measures[metric.key].toFixed(metric.decimals)}</span>
+              <span className="unit">{metric.unit}</span>
+              <span className="label">{metric.label}</span>
+            </div>
+          ))}
         </div>
-      </div>
+      )}
+
+      {liveStates.length > 0 && (
+        <div className="states">
+          {liveStates.map((item) => (
+            <span className={states[item.key] ? 'state on' : 'state'} key={item.key}>
+              {item.label}
+              <strong>{states[item.key] ? item.on : item.off}</strong>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {missing.length > 0 && (
+        <p className="not-equipped">
+          Non équipé : {missing.map((item) => item.label.toLowerCase()).join(', ')}
+        </p>
+      )}
 
       <p className="freshness">
         {measures ? `Dernière mesure ${formatAge(age)}` : 'Aucune mesure reçue'}
@@ -149,6 +217,8 @@ export default function KitCard({ kitId, uid }) {
           )
         })}
       </div>
+
+      <Thresholds kitId={kitId} alerts={alerts} />
 
       <History kitId={kitId} />
 
