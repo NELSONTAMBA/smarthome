@@ -9,6 +9,7 @@ import HowItWorks from './HowItWorks'
 import UserMenu from './UserMenu'
 import Logo from './Logo'
 import ThemeToggle from './ThemeToggle'
+import { useConnection } from './useConnection'
 
 export default function App() {
   const [user, setUser] = useState(null)
@@ -33,6 +34,8 @@ export default function App() {
     })
   }, [user])
 
+  const connected = useConnection()
+
   if (loading) return <div className="boot"><Logo size={34} /></div>
   if (!user) return <Login />
 
@@ -42,40 +45,48 @@ export default function App() {
 
   return (
     <>
-      <header className="topbar">
-        <div className="brand">
-          <Logo />
-          <span>Smarthome</span>
-        </div>
+      <div className="topstack">
+        <header className="topbar">
+          <div className="brand">
+            <Logo />
+            <span>Smarthome</span>
+          </div>
 
-        <nav className="tabs">
-          {hasKits && (
+          <nav className="tabs">
+            {hasKits && (
+              <button
+                className={current === 'kits' ? 'tab active' : 'tab'}
+                onClick={() => setView('kits')}
+              >
+                Mes kits
+              </button>
+            )}
             <button
-              className={current === 'kits' ? 'tab active' : 'tab'}
-              onClick={() => setView('kits')}
+              className={current === 'add' ? 'tab active' : 'tab'}
+              onClick={() => setView('add')}
             >
-              Mes kits
+              Ajouter un kit
             </button>
-          )}
-          <button
-            className={current === 'add' ? 'tab active' : 'tab'}
-            onClick={() => setView('add')}
-          >
-            Ajouter un kit
-          </button>
-          <button
-            className={current === 'guide' ? 'tab active' : 'tab'}
-            onClick={() => setView('guide')}
-          >
-            Comment ça marche
-          </button>
-        </nav>
+            <button
+              className={current === 'guide' ? 'tab active' : 'tab'}
+              onClick={() => setView('guide')}
+            >
+              Comment ça marche
+            </button>
+          </nav>
 
-        <div className="topbar-right">
-          <ThemeToggle />
-          <UserMenu email={user.email} />
-        </div>
-      </header>
+          <div className="topbar-right">
+            <ThemeToggle />
+            <UserMenu email={user.email} />
+          </div>
+        </header>
+
+        {!connected && (
+          <p className="offline-bar" role="status">
+            Hors ligne. Les valeurs affichées sont les dernières reçues.
+          </p>
+        )}
+      </div>
 
       <main>
         {current === 'kits' &&

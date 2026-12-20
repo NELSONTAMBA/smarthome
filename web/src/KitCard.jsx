@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ref, onValue, set, update, remove } from 'firebase/database'
 import { db } from './firebase'
 import History from './History'
+import { useConnection } from './useConnection'
 
 const OFFLINE_AFTER = 120
 
@@ -22,6 +23,7 @@ export default function KitCard({ kitId, uid }) {
   const [confirming, setConfirming] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [error, setError] = useState('')
+  const connected = useConnection()
 
   useEffect(() => {
     const stoppers = [
@@ -98,8 +100,8 @@ export default function KitCard({ kitId, uid }) {
         )}
 
         <span className="status">
-          <span className={online ? 'dot live' : 'dot'} />
-          {online ? 'En ligne' : 'Hors ligne'}
+          <span className={connected && online ? 'dot live' : 'dot'} />
+          {!connected ? 'État inconnu' : online ? 'En ligne' : 'Hors ligne'}
         </span>
       </div>
 
@@ -137,6 +139,8 @@ export default function KitCard({ kitId, uid }) {
                 role="switch"
                 aria-checked={isOn}
                 aria-label={`Lampe ${lightId}`}
+                disabled={!connected}
+                title={connected ? undefined : "Commande indisponible hors ligne"}
                 onClick={() => toggle(lightId, isOn)}
               >
                 <span className="knob" />
