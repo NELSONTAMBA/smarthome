@@ -8,6 +8,7 @@ import KitCard from './KitCard'
 import HowItWorks from './HowItWorks'
 import UserMenu from './UserMenu'
 import Logo from './Logo'
+import ThemeToggle from './ThemeToggle'
 
 export default function App() {
   const [user, setUser] = useState(null)
@@ -70,7 +71,10 @@ export default function App() {
           </button>
         </nav>
 
-        <UserMenu email={user.email} />
+        <div className="topbar-right">
+          <ThemeToggle />
+          <UserMenu email={user.email} />
+        </div>
       </header>
 
       <main>

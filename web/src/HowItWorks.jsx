@@ -18,11 +18,11 @@ export default function HowItWorks() {
         <defs>
           <marker id="head" viewBox="0 0 10 10" refX="9" refY="5"
                   markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M0 0 L10 5 L0 10 z" fill="#6b7693" />
+            <path d="M0 0 L10 5 L0 10 z" fill="var(--dim)" />
           </marker>
         </defs>
 
-        <g fill="#1a2133" stroke="#2a344d" strokeWidth="1">
+        <g fill="var(--panel)" stroke="var(--line)" strokeWidth="1">
           <rect x="8"   y="52"  width="150" height="64" rx="12" />
           <rect x="218" y="52"  width="150" height="64" rx="12" />
           <rect x="428" y="52"  width="150" height="64" rx="12" />
@@ -30,7 +30,7 @@ export default function HowItWorks() {
           <rect x="218" y="196" width="150" height="64" rx="12" />
         </g>
 
-        <g fill="#e9edf7" fontFamily="Space Grotesk, sans-serif" fontSize="15" textAnchor="middle">
+        <g fill="var(--ink)" fontFamily="Space Grotesk, sans-serif" fontSize="15" textAnchor="middle">
           <text x="83"  y="80">Capteurs</text>
           <text x="293" y="80">ESP8266</text>
           <text x="503" y="80">Firebase</text>
@@ -38,7 +38,7 @@ export default function HowItWorks() {
           <text x="293" y="224">Pico 2</text>
         </g>
 
-        <g fill="#8a94b0" fontFamily="Inter, sans-serif" fontSize="12" textAnchor="middle">
+        <g fill="var(--dim)" fontFamily="Inter, sans-serif" fontSize="12" textAnchor="middle">
           <text x="83"  y="100">température, lumière</text>
           <text x="293" y="100">Wi-Fi, horloge NTP</text>
           <text x="503" y="100">base + règles</text>

@@ -5,6 +5,7 @@ import {
 } from 'firebase/auth'
 import { auth } from './firebase'
 import Logo from './Logo'
+import ThemeToggle from './ThemeToggle'
 
 function messageFor(code) {
   switch (code) {
@@ -49,6 +50,7 @@ export default function Login() {
         <div className="auth-head">
           <Logo size={30} />
           <h1>Smarthome</h1>
+          <ThemeToggle />
         </div>
 
         <p className="muted">
