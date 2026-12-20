@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react'
-import { onAuthStateChanged, signOut } from 'firebase/auth'
+import { onAuthStateChanged } from 'firebase/auth'
 import { ref, onValue } from 'firebase/database'
 import { auth, db } from './firebase'
 import Login from './Login'
 import PairKit from './PairKit'
 import KitCard from './KitCard'
+import HowItWorks from './HowItWorks'
+import UserMenu from './UserMenu'
+import Logo from './Logo'
 
 export default function App() {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [kitIds, setKitIds] = useState([])
+  const [view, setView] = useState(null)
 
   useEffect(() => {
     return onAuthStateChanged(auth, (currentUser) => {
@@ -23,33 +27,70 @@ export default function App() {
       setKitIds([])
       return
     }
-    const kitsRef = ref(db, `users/${user.uid}/kits`)
-    return onValue(kitsRef, (snapshot) => {
+    return onValue(ref(db, `users/${user.uid}/kits`), (snapshot) => {
       setKitIds(snapshot.exists() ? Object.keys(snapshot.val()) : [])
     })
   }, [user])
 
-  if (loading) return <p className="center">Chargement…</p>
+  if (loading) return <div className="boot"><Logo size={34} /></div>
   if (!user) return <Login />
 
+  const hasKits = kitIds.length > 0
+  let current = view ?? (hasKits ? 'kits' : 'add')
+  if (current === 'kits' && !hasKits) current = 'add'
+
   return (
-    <div className="app">
-      <header>
-        <h1>Smarthome</h1>
-        <button onClick={() => signOut(auth)}>Se déconnecter</button>
+    <>
+      <header className="topbar">
+        <div className="brand">
+          <Logo />
+          <span>Smarthome</span>
+        </div>
+
+        <nav className="tabs">
+          {hasKits && (
+            <button
+              className={current === 'kits' ? 'tab active' : 'tab'}
+              onClick={() => setView('kits')}
+            >
+              Mes kits
+            </button>
+          )}
+          <button
+            className={current === 'add' ? 'tab active' : 'tab'}
+            onClick={() => setView('add')}
+          >
+            Ajouter un kit
+          </button>
+          <button
+            className={current === 'guide' ? 'tab active' : 'tab'}
+            onClick={() => setView('guide')}
+          >
+            Comment ça marche
+          </button>
+        </nav>
+
+        <UserMenu email={user.email} />
       </header>
 
-      {kitIds.length === 0 ? (
-        <p className="muted" style={{ marginBottom: 24 }}>
-          Aucun kit lié pour l'instant.
-        </p>
-      ) : (
-        <ul className="kits">
-          {kitIds.map((id) => <KitCard key={id} kitId={id} />)}
-        </ul>
-      )}
+      <main>
+        {current === 'kits' &&
+          kitIds.map((id) => <KitCard key={id} kitId={id} />)}
 
-      <PairKit uid={user.uid} />
-    </div>
+        {current === 'add' && (
+          <div className="narrow">
+            {!hasKits && (
+              <p className="lead">
+                Aucun kit relié pour l'instant. Prenez l'étiquette collée sous le
+                boîtier : elle porte les deux valeurs à saisir ci-dessous.
+              </p>
+            )}
+            <PairKit uid={user.uid} onPaired={() => setView('kits')} />
+          </div>
+        )}
+
+        {current === 'guide' && <HowItWorks />}
+      </main>
+    </>
   )
 }

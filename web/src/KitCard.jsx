@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ref, onValue, update } from 'firebase/database'
+import { ref, onValue, set, update } from 'firebase/database'
 import { db } from './firebase'
 
-const OFFLINE_AFTER = 120 // secondes sans nouvelle mesure
+const OFFLINE_AFTER = 120
 
 function formatAge(seconds) {
   if (seconds < 60)    return `il y a ${seconds} s`
@@ -16,14 +16,16 @@ export default function KitCard({ kitId }) {
   const [measures, setMeasures] = useState(null)
   const [lights, setLights] = useState({})
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
 
   useEffect(() => {
-    const unsubscribers = [
+    const stoppers = [
       onValue(ref(db, `kits/${kitId}/name`),     (s) => setName(s.val() || '')),
       onValue(ref(db, `kits/${kitId}/measures`), (s) => setMeasures(s.val())),
       onValue(ref(db, `kits/${kitId}/lights`),   (s) => setLights(s.val() || {})),
     ]
-    return () => unsubscribers.forEach((stop) => stop())
+    return () => stoppers.forEach((stop) => stop())
   }, [kitId])
 
   useEffect(() => {
@@ -33,6 +35,7 @@ export default function KitCard({ kitId }) {
 
   const age = measures ? Math.max(0, now - measures.ts) : null
   const online = age !== null && age < OFFLINE_AFTER
+  const anyLightOn = Object.values(lights).some((light) => light.desired === true)
 
   function toggle(lightId, isOn) {
     update(ref(db, `kits/${kitId}/lights/${lightId}`), {
@@ -41,56 +44,83 @@ export default function KitCard({ kitId }) {
     })
   }
 
+  async function saveName(event) {
+    event.preventDefault()
+    const value = draft.trim().slice(0, 40)
+    if (value) await set(ref(db, `kits/${kitId}/name`), value)
+    setEditing(false)
+  }
+
   return (
-    <li className="card">
-      <div className="kit-head">
-        <div>
-          <h2>{name || 'Kit sans nom'}</h2>
-          <code className="muted">{kitId}</code>
-        </div>
-        <span className="muted">
-          <span className={online ? 'dot on' : 'dot'} />
+    <article className={anyLightOn ? 'kit warm' : 'kit'}>
+      <div className="kit-top">
+        {editing ? (
+          <form className="rename" onSubmit={saveName}>
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              maxLength={40}
+              autoFocus
+              onBlur={saveName}
+            />
+          </form>
+        ) : (
+          <button
+            className="kit-name"
+            onClick={() => { setDraft(name); setEditing(true) }}
+            title="Renommer"
+          >
+            {name || 'Nommer ce kit'}
+          </button>
+        )}
+
+        <span className="status">
+          <span className={online ? 'dot live' : 'dot'} />
           {online ? 'En ligne' : 'Hors ligne'}
         </span>
       </div>
 
-      <div className="stats">
-        <div className="stat">
-          <div className="muted">Température</div>
-          <div className="value">
-            {measures ? `${measures.t.toFixed(1)} °C` : '—'}
-          </div>
+      <code className="kit-id">{kitId}</code>
+
+      <div className="readings">
+        <div className="reading">
+          <span className="num">{measures ? measures.t.toFixed(1) : '—'}</span>
+          <span className="unit">°C</span>
+          <span className="label">Température</span>
         </div>
-        <div className="stat">
-          <div className="muted">Luminosité</div>
-          <div className="value">
-            {measures ? measures.l : '—'}
-          </div>
+        <div className="reading">
+          <span className="num">{measures ? measures.l : '—'}</span>
+          <span className="unit">lux</span>
+          <span className="label">Luminosité</span>
         </div>
       </div>
 
-      <p className="muted">
+      <p className="freshness">
         {measures ? `Dernière mesure ${formatAge(age)}` : 'Aucune mesure reçue'}
       </p>
 
-      {Object.entries(lights).map(([lightId, light]) => {
-        const isOn = light.desired === true
-        const pending = light.desired !== light.actual
-        return (
-          <div className="light" key={lightId}>
-            <span>{lightId}</span>
-            <span>
-              {pending && <span className="pending">en cours…</span>}
+      <div className="lamps">
+        {Object.entries(lights).map(([lightId, light]) => {
+          const isOn = light.desired === true
+          const pending = light.desired !== light.actual
+          return (
+            <div className={isOn ? 'lamp on' : 'lamp'} key={lightId}>
+              <span className="lamp-name">{lightId}</span>
+              {pending && <span className="lamp-pending">en cours</span>}
+              <span className="lamp-state">{isOn ? 'Allumée' : 'Éteinte'}</span>
               <button
-                className={isOn ? 'switch on' : 'switch'}
+                className="switch"
+                role="switch"
+                aria-checked={isOn}
+                aria-label={`Lampe ${lightId}`}
                 onClick={() => toggle(lightId, isOn)}
               >
-                {isOn ? 'Allumée' : 'Éteinte'}
+                <span className="knob" />
               </button>
-            </span>
-          </div>
-        )
-      })}
-    </li>
+            </div>
+          )
+        })}
+      </div>
+    </article>
   )
 }
