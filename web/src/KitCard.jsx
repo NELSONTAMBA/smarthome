@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ref, onValue, set, update, remove } from 'firebase/database'
+import { ref, onValue, update } from 'firebase/database'
 import { db } from './firebase'
 import { METRICS, STATES, THRESHOLDS, metricOf } from './catalog'
 import { useConnection } from './useConnection'
-import Thresholds from './Thresholds'
 import History from './History'
 
 const OFFLINE_AFTER = 120
@@ -16,26 +15,27 @@ function formatAge(seconds) {
 }
 
 export default function KitCard({ kitId, uid }) {
+  const [owner, setOwner] = useState(null)
+  const [denied, setDenied] = useState(false)
   const [name, setName] = useState('')
   const [measures, setMeasures] = useState(null)
   const [lights, setLights] = useState({})
   const [states, setStates] = useState(null)
   const [alerts, setAlerts] = useState(null)
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState('')
-  const [confirming, setConfirming] = useState(false)
-  const [removing, setRemoving] = useState(false)
-  const [error, setError] = useState('')
   const connected = useConnection()
 
   useEffect(() => {
+    const quiet = () => {}
     const stoppers = [
-      onValue(ref(db, `kits/${kitId}/name`),     (s) => setName(s.val() || '')),
-      onValue(ref(db, `kits/${kitId}/measures`), (s) => setMeasures(s.val())),
-      onValue(ref(db, `kits/${kitId}/lights`),   (s) => setLights(s.val() || {})),
-      onValue(ref(db, `kits/${kitId}/states`),   (s) => setStates(s.val())),
-      onValue(ref(db, `kits/${kitId}/alerts`),   (s) => setAlerts(s.val())),
+      onValue(ref(db, `kits/${kitId}/owner`),
+        (s) => { setOwner(s.val()); setDenied(false) },
+        () => setDenied(true)),
+      onValue(ref(db, `kits/${kitId}/name`),     (s) => setName(s.val() || ''), quiet),
+      onValue(ref(db, `kits/${kitId}/measures`), (s) => setMeasures(s.val()), quiet),
+      onValue(ref(db, `kits/${kitId}/lights`),   (s) => setLights(s.val() || {}), quiet),
+      onValue(ref(db, `kits/${kitId}/states`),   (s) => setStates(s.val()), quiet),
+      onValue(ref(db, `kits/${kitId}/alerts`),   (s) => setAlerts(s.val()), quiet),
     ]
     return () => stoppers.forEach((stop) => stop())
   }, [kitId])
@@ -45,6 +45,20 @@ export default function KitCard({ kitId, uid }) {
     return () => clearInterval(timer)
   }, [])
 
+  if (denied) {
+    return (
+      <article className="kit">
+        <div className="kit-top"><h2>Accès retiré</h2></div>
+        <code className="kit-id">{kitId}</code>
+        <p className="muted" style={{ marginTop: 12 }}>
+          Ce kit ne vous est plus partagé. Vous pouvez le retirer de votre liste
+          depuis l'onglet Gérer.
+        </p>
+      </article>
+    )
+  }
+
+  const isOwner = owner?.uid === uid
   const age = measures ? Math.max(0, now - measures.ts) : null
   const online = age !== null && age < OFFLINE_AFTER
   const anyLightOn = Object.values(lights).some((light) => light.desired === true)
@@ -86,57 +100,11 @@ export default function KitCard({ kitId, uid }) {
     })
   }
 
-  async function saveName(event) {
-    event.preventDefault()
-    const value = draft.trim().slice(0, 40)
-    if (value) await set(ref(db, `kits/${kitId}/name`), value)
-    setEditing(false)
-  }
-
-  async function unlink() {
-    setRemoving(true)
-    setError('')
-    try {
-      // L'ordre compte : chaque suppression exige d'être propriétaire,
-      // et la dernière nous retire ce statut.
-      await remove(ref(db, `kits/${kitId}/name`))
-      await remove(ref(db, `kits/${kitId}/measures`))
-      await remove(ref(db, `kits/${kitId}/history`))
-      await remove(ref(db, `kits/${kitId}/states`))
-      await remove(ref(db, `kits/${kitId}/alerts`))
-      await remove(ref(db, `users/${uid}/kits/${kitId}`))
-      await remove(ref(db, `kits/${kitId}/owner`))
-    } catch {
-      setError("Le retrait a échoué. Réessayez.")
-      setRemoving(false)
-      setConfirming(false)
-    }
-  }
-
   return (
     <article className={cardClass}>
       <div className="kit-top">
-        {editing ? (
-          <form className="rename" onSubmit={saveName}>
-            <input
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              maxLength={40}
-              autoFocus
-              onBlur={saveName}
-            />
-          </form>
-        ) : (
-          <button
-            type="button"
-            className="kit-name"
-            onClick={() => { setDraft(name); setEditing(true) }}
-            title="Renommer"
-          >
-            {name || 'Nommer ce kit'}
-          </button>
-        )}
-
+        <h2>{name || 'Kit sans nom'}</h2>
+        {!isOwner && <span className="badge">Partagé avec vous</span>}
         <span className="status">
           <span className={connected && online ? 'dot live' : 'dot'} />
           {!connected ? 'État inconnu' : online ? 'En ligne' : 'Hors ligne'}
@@ -218,33 +186,7 @@ export default function KitCard({ kitId, uid }) {
         })}
       </div>
 
-      <Thresholds kitId={kitId} alerts={alerts} />
-
       <History kitId={kitId} />
-
-      <div className="kit-foot">
-        {confirming ? (
-          <>
-            <p className="muted">
-              Le kit sera détaché de votre compte et ses relevés effacés.
-              Il pourra ensuite être relié à un autre compte avec son code.
-            </p>
-            <div className="foot-actions">
-              <button type="button" className="danger" onClick={unlink} disabled={removing}>
-                {removing ? "Retrait…" : "Confirmer le retrait"}
-              </button>
-              <button type="button" className="link quiet" onClick={() => setConfirming(false)}>
-                Annuler
-              </button>
-            </div>
-          </>
-        ) : (
-          <button type="button" className="link quiet" onClick={() => setConfirming(true)}>
-            Retirer ce kit
-          </button>
-        )}
-        {error && <p className="error">{error}</p>}
-      </div>
     </article>
   )
 }

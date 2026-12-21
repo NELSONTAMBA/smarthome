@@ -67,8 +67,8 @@ export default function Thresholds({ kitId, alerts }) {
   }
 
   return (
-    <details className="thresholds">
-      <summary>Seuils d'alerte</summary>
+    <div className="block">
+      <h4>Seuils d'alerte</h4>
 
       <form onSubmit={save}>
         {THRESHOLDS.map((rule) => {
@@ -114,6 +114,6 @@ export default function Thresholds({ kitId, alerts }) {
         La carte lit ces seuils directement : l'alerte fonctionne même si aucun
         navigateur n'est ouvert.
       </p>
-    </details>
+    </div>
   )
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ref, set } from 'firebase/database'
 import { db } from './firebase'
 
-export default function PairKit({ uid, onPaired }) {
+export default function PairKit({ uid, email, onPaired }) {
   const [kitId, setKitId] = useState('')
   const [code, setCode] = useState('')
   const [label, setLabel] = useState('')
@@ -20,15 +20,27 @@ export default function PairKit({ uid, onPaired }) {
 
     try {
       try {
+        // Le code de propriété : on devient propriétaire.
         await set(ref(db, `kits/${id}/owner`), { uid, code: secret })
       } catch {
-        // Déjà revendiqué. L'écriture suivante tranchera.
+        try {
+          // Sinon le code de partage : on devient invité.
+          await set(ref(db, `kits/${id}/guests/${uid}`), { code: secret, email })
+        } catch {
+          // Ni l'un ni l'autre. L'écriture suivante tranchera.
+        }
       }
 
-      // Les règles n'autorisent ceci qu'au propriétaire du kit.
+      // Autorisée seulement si nous sommes propriétaire ou invité.
       await set(ref(db, `users/${uid}/kits/${id}`), true)
 
-      if (name) await set(ref(db, `kits/${id}/name`), name)
+      if (name) {
+        try {
+          await set(ref(db, `kits/${id}/name`), name)
+        } catch {
+          // Renommage réservé au propriétaire.
+        }
+      }
 
       setKitId('')
       setCode('')
@@ -45,7 +57,8 @@ export default function PairKit({ uid, onPaired }) {
     <form className="panel" onSubmit={handleSubmit}>
       <h2>Ajouter un kit</h2>
       <p className="muted">
-        L'identifiant et le code sont imprimés sur l'étiquette du boîtier.
+        Saisissez le code imprimé sur l'étiquette du boîtier, ou le code de partage
+        qu'on vous a transmis.
       </p>
 
       <div className="field">

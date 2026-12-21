@@ -2,20 +2,21 @@ import { useEffect, useState } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
 import { ref, onValue } from 'firebase/database'
 import { auth, db } from './firebase'
+import { useConnection } from './useConnection'
 import Login from './Login'
-import PairKit from './PairKit'
 import KitCard from './KitCard'
+import Manage from './Manage'
 import HowItWorks from './HowItWorks'
 import UserMenu from './UserMenu'
-import Logo from './Logo'
 import ThemeToggle from './ThemeToggle'
-import { useConnection } from './useConnection'
+import Logo from './Logo'
 
 export default function App() {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [kitIds, setKitIds] = useState([])
   const [view, setView] = useState(null)
+  const connected = useConnection()
 
   useEffect(() => {
     return onAuthStateChanged(auth, (currentUser) => {
@@ -34,14 +35,12 @@ export default function App() {
     })
   }, [user])
 
-  const connected = useConnection()
-
   if (loading) return <div className="boot"><Logo size={34} /></div>
   if (!user) return <Login />
 
   const hasKits = kitIds.length > 0
-  let current = view ?? (hasKits ? 'kits' : 'add')
-  if (current === 'kits' && !hasKits) current = 'add'
+  let current = view ?? (hasKits ? 'kits' : 'manage')
+  if (current === 'kits' && !hasKits) current = 'manage'
 
   return (
     <>
@@ -62,10 +61,10 @@ export default function App() {
               </button>
             )}
             <button
-              className={current === 'add' ? 'tab active' : 'tab'}
-              onClick={() => setView('add')}
+              className={current === 'manage' ? 'tab active' : 'tab'}
+              onClick={() => setView('manage')}
             >
-              Ajouter un kit
+              Gérer
             </button>
             <button
               className={current === 'guide' ? 'tab active' : 'tab'}
@@ -92,16 +91,13 @@ export default function App() {
         {current === 'kits' &&
           kitIds.map((id) => <KitCard key={id} kitId={id} uid={user.uid} />)}
 
-        {current === 'add' && (
-          <div className="narrow">
-            {!hasKits && (
-              <p className="lead">
-                Aucun kit relié pour l'instant. Prenez l'étiquette collée sous le
-                boîtier : elle porte les deux valeurs à saisir ci-dessous.
-              </p>
-            )}
-            <PairKit uid={user.uid} onPaired={() => setView('kits')} />
-          </div>
+        {current === 'manage' && (
+          <Manage
+            uid={user.uid}
+            email={user.email}
+            kitIds={kitIds}
+            onAdded={() => setView('kits')}
+          />
         )}
 
         {current === 'guide' && <HowItWorks />}
