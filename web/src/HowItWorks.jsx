@@ -50,15 +50,27 @@ export default function HowItWorks() {
           <text x="320" y="160">liaison série</text>
         </g>
 
-        <g stroke="#6b7693" strokeWidth="1.5" markerEnd="url(#head)">
+        <g stroke="var(--dim)" strokeWidth="1.5" markerEnd="url(#head)">
           <line x1="160" y1="84" x2="214" y2="84" />
         </g>
-        <g stroke="#6b7693" strokeWidth="1.5" markerStart="url(#head)" markerEnd="url(#head)">
+        <g stroke="var(--dim)" strokeWidth="1.5" markerStart="url(#head)" markerEnd="url(#head)">
           <line x1="372" y1="84"  x2="424" y2="84" />
           <line x1="582" y1="84"  x2="614" y2="84" />
           <line x1="293" y1="192" x2="293" y2="120" />
         </g>
       </svg>
+
+      <h2>Ce que le kit déclare</h2>
+      <p>
+        Le site n'impose rien à la carte : il affiche ce qu'elle envoie. Si votre kit
+        n'a pas de capteur d'humidité, l'humidité ne s'affiche pas, et la mention
+        « non équipé » vous rappelle ce que le produit pourrait mesurer en plus.
+        Brancher un module suffit à le faire apparaître.
+      </p>
+      <p>
+        Certaines informations sont en lecture seule, comme l'état de l'alarme. La carte
+        les publie, le site les montre, et personne ne peut les commander à distance.
+      </p>
 
       <h2>Pourquoi deux états par lampe</h2>
       <p>
@@ -77,21 +89,52 @@ export default function HowItWorks() {
         seulement l'affichage à distance, qui se resynchronise au retour.
       </p>
 
-      <h2>Deux valeurs sur l'étiquette</h2>
+      <h2>Les seuils d'alerte</h2>
       <p>
-        L'identifiant du kit est une suite longue et tirée au hasard : c'est l'adresse
-        du kit dans la base. Le code, lui, ne sert qu'une fois, pour rattacher le kit à
-        un compte. Une fois le kit attribué, plus personne ne peut le revendiquer, même
-        en connaissant le code.
+        Vous fixez une température maximale, une température minimale, un niveau de
+        luminosité. Ces valeurs sont écrites dans la base, et <strong>la carte les lit
+        elle-même</strong> : l'alerte se déclenche sur place, même si aucun navigateur
+        n'est ouvert. Le site applique la même comparaison de son côté, ce qui lui
+        évite de stocker un état d'alarme susceptible de rester bloqué.
+      </p>
+
+      <h2>L'historique</h2>
+      <p>
+        Chaque relevé est ajouté à une suite horodatée que le site trace en courbes,
+        sur six heures, un jour ou une semaine. Ces points ne peuvent jamais être
+        modifiés après coup, seulement ajoutés ou supprimés : l'historique est à
+        l'épreuve d'une réécriture.
+      </p>
+
+      <h2>L'étiquette du boîtier, et le partage</h2>
+      <p>
+        Deux valeurs sont imprimées sous le kit. L'identifiant, long et tiré au hasard,
+        est son adresse dans la base. Le code ne sert qu'une fois, pour rattacher le kit
+        à un compte utilisateur. Une fois le kit attribué, plus personne ne peut le revendiquer,
+        même en connaissant ce code.
+      </p>
+      <p>
+        Pour qu'une autre personne du foyer y accède, le propriétaire génère un
+        <em> code de partage</em>, distinct du premier. L'invité peut voir les mesures et
+        commander les lumières, mais ne peut ni renommer le kit, ni changer les seuils,
+        ni le partager à son tour. 
+      </p>
+
+      <h2>Quand la liaison tombe</h2>
+      <p>
+        Le site distingue trois situations, et c'est important : la carte se tait, votre
+        navigateur a perdu le réseau, ou tout va bien. Dans le deuxième cas il affiche
+        « état inconnu » plutôt que d'accuser une carte qui fonctionne peut-être très
+        bien, et il désactive les interrupteurs au lieu de promettre une commande qui
+        ne partira peut-être jamais.
       </p>
 
       <h2>La sécurité n'est pas dans la page</h2>
       <p>
         Le navigateur ne décide rien. Chaque lecture et chaque écriture sont soumises à
-        des règles évaluées sur le serveur : elles seules savent qui possède quel kit.
-        Modifier le code de la page dans son navigateur ne donne donc aucun accès
-        supplémentaire, et l'historique des mesures, une fois écrit, ne peut plus être
-        modifié.
+        des règles évaluées sur le serveur : elles seules savent qui possède quel kit,
+        qui y est invité, et ce que chacun a le droit de modifier. Modifier le code de
+        la page dans son navigateur ne donne donc aucun accès supplémentaire.
       </p>
     </div>
   )
