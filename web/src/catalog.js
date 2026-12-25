@@ -9,7 +9,7 @@ export const METRICS = [
 ]
 
 export const STATES = [
-  { key: 'Alarme', label: 'Alarme', on: 'Actif', off: 'Au repos' },
+  { key: 'alarm', label: 'Alarme', on: 'Actif', off: 'Au repos' },
   // { key: 'door', label: 'Porte',  on: 'Ouverte', off: 'Fermée' },
 ]
 
